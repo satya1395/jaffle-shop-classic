@@ -34,6 +34,55 @@ reble diff                             # → jaffle.customers: ~6 changed
 reble promote
 ```
 
+## Coming from dbt? The translation table
+
+| in dbt | in reble |
+|---|---|
+| `profiles.yml`, targets, `--target dev` | **nothing — branches replace environments** (see FAQ) |
+| a dev schema per developer | a zero-copy branch per change |
+| `{{ ref('stg_orders') }}` | just write `jaffle.stg_orders` — deps are parsed from your SQL |
+| sources + `dbt seed` | `reble load raw.orders seeds/raw_orders.csv` |
+| `dbt run` | `reble run` |
+| Slim CI (`state:modified+ --defer`, artifacts) | `reble run` default behavior — canonical-AST fingerprints, only changed models + their cascade run |
+| Slim CI GitHub setup | copy [`.github/workflows/reble-pr.yml`](.github/workflows/reble-pr.yml) |
+| promoting dev work | `reble promote` — atomic fast-forward, refused if main moved |
+
+## FAQ (the questions dbt users actually ask)
+
+**Where do I configure environments?**
+You don't. In dbt, an "environment" is a parallel schema you point a target at —
+built ahead of time, shared, drifting. In Reble the *branch is the environment*:
+created in milliseconds when you need it, scoped to the tables your change
+touches, reading everything else from prod **pinned at the moment you branched**,
+and deleted when you're done. There is nothing to set up, name, or keep fresh.
+
+**So what is "prod"?**
+`main` — the default state of the warehouse. `reble promote` fast-forwards your
+branch's tables onto it; that's the entire deployment story.
+
+**How do two developers avoid stepping on each other?**
+They don't need to coordinate: branches are independent Iceberg refs. Promotes
+are sequential; if your scoped tables moved on main since you branched, promote
+refuses and you rerun on current main — never a data merge.
+
+**Where's my `--defer`? How does it run only changed models?**
+Built in. Every model is fingerprinted on its canonical AST composed with its
+upstreams' fingerprints — whitespace and comments don't count, logic does, and
+upstream changes cascade. `reble run` executes exactly the stale set.
+
+**Where are schema.yml tests?**
+Not built yet (honest). The PR diff/profile covers the review question
+("what rows does this change?"); assertions are on the roadmap.
+
+**Incremental models?**
+v0.2 — FULL rebuilds only today. At this repo's scale a full rebuild is
+sub-second; the incremental design (per-branch watermarks, upsert by key) is
+validated in [reble's spikes](https://github.com/satya1395/reble/tree/main/spikes/05-incremental).
+
+**Can my team share a warehouse?**
+Team mode: point `reble.yml` at S3 + a shared Postgres/REST catalog — same CLI,
+config only. (Local SQLite mode, used here, is single-user.)
+
 ## The workflow
 
 [`.github/workflows/reble-pr.yml`](.github/workflows/reble-pr.yml) (~70 lines,
