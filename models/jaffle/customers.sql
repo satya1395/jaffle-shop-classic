@@ -10,6 +10,7 @@ customer_payments AS (
     SELECT o.customer_id, SUM(p.amount) AS total_amount
     FROM jaffle.stg_payments p
     LEFT JOIN jaffle.stg_orders o USING (order_id)
+    WHERE o.status NOT IN ('returned', 'return_pending')
     GROUP BY o.customer_id
 )
 SELECT c.customer_id, c.first_name, c.last_name,
