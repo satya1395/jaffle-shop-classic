@@ -34,6 +34,10 @@ reble diff                             # → jaffle.customers: ~6 changed
 reble promote
 ```
 
+Since reble v0.1.0 the branch step is optional in a git repo: `git switch -c
+fix-clv-returns`, make the edit, and plain `reble run` creates the data branch
+for you, named after your git branch.
+
 ## Coming from dbt? The translation table
 
 | in dbt | in reble |
