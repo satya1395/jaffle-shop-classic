@@ -1,0 +1,3 @@
+warehouse: warehouse
+catalog_uri: ""
+default_branch_ttl_days: 14

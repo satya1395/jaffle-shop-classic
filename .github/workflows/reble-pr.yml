@@ -1,0 +1,77 @@
+name: reble branch-per-PR
+
+# The killer workflow: every pull request gets its own zero-copy warehouse
+# branch. The changed models run against a freshly built main baseline, and the
+# row-level diff lands as a PR comment — so reviewers see what the change does
+# to the DATA, not just the SQL.
+#
+# This is the hermetic variant: the baseline is rebuilt from seeds each run, so
+# nothing persists between runs and no external services are needed. Team mode
+# (S3 + shared catalog) makes the warehouse persistent — same CLI, config only.
+
+on: pull_request
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  reble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install reble
+
+      - name: Build the main baseline
+        run: |
+          git checkout origin/${{ github.base_ref }} -- models/
+          reble load raw.customers seeds/raw_customers.csv
+          reble load raw.orders seeds/raw_orders.csv
+          reble load raw.payments seeds/raw_payments.csv
+          reble run
+
+      - name: Branch for this PR and run the changed models
+        run: |
+          git checkout ${{ github.sha }} -- models/
+          reble branch create "pr-${{ github.event.number }}" | tee branch.txt
+          reble run | tee run.txt
+
+      - name: Diff branch vs main
+        run: reble diff | tee diff.txt
+
+      - name: Post the review comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const read = f => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
+            const branch = read('branch.txt'), run = read('run.txt'), diff = read('diff.txt');
+            const marker = '<!-- reble-branch-per-pr -->';
+            const body = [
+              marker,
+              '## 🌳 reble: what this PR does to the data',
+              '',
+              '```', branch, '```',
+              '```', run, '```',
+              '### Diff vs main',
+              '```', diff || 'No data changes.', '```',
+              '',
+              '_Zero-copy branch on Apache Iceberg refs · inputs pinned at the branch epoch · [reble](https://github.com/satya1395/reble)_',
+            ].join('\n');
+            const {owner, repo} = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.rest.issues.listComments({owner, repo, issue_number});
+            const mine = comments.data.find(c => c.body.includes(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({owner, repo, comment_id: mine.id, body});
+            } else {
+              await github.rest.issues.createComment({owner, repo, issue_number, body});
+            }
