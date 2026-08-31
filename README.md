@@ -94,9 +94,12 @@ Team mode: point `reble.yml` at S3 (+ `catalog_properties` for
 MinIO/R2 endpoints; on AWS the standard credential chain just works). The full
 loop — branch, pins, diff, promote — is
 [validated over MinIO and real AWS S3](https://github.com/satya1395/reble/blob/main/spikes/06-s3-team-mode/RESULTS.md);
-per-op latency on real S3 lands around 0.3–1s. Honest remainder: a *shared*
-catalog (Postgres/REST, for multiple writers) is a URI swap but its concurrent
-behavior is untested. Local SQLite mode, used in this repo, is single-user.
+per-op latency on real S3 lands around 0.3–1s. Honest remainder: the branch *data* and refs live in
+the bucket (any Iceberg reader sees them), but branch *identity* — the list of
+branches, their scopes and pins — currently lives in a local state file, so
+teammates don't see each other's branches yet. Shared branch state (Postgres,
+alongside the shared catalog) is the planned team-mode piece. Local SQLite
+mode, used in this repo, is single-user.
 
 ## The workflow
 
