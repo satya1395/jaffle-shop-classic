@@ -79,6 +79,16 @@ v0.2 — FULL rebuilds only today. At this repo's scale a full rebuild is
 sub-second; the incremental design (per-branch watermarks, upsert by key) is
 validated in [reble's spikes](https://github.com/satya1395/reble/tree/main/spikes/05-incremental).
 
+**Where does the query actually run? Does "local" mean it downloads the warehouse?**
+No. There is no database server anywhere — the "warehouse" is Parquet files in
+Iceberg layout (local disk here; your S3 bucket in team mode), and the query
+engine (DuckDB) lives inside the CLI. Each `reble run` reads *just what that
+run needs*: only the tables your changed models touch, only the columns their
+SQL references, at the pinned snapshots — streamed through memory, results
+written back. Nothing is replicated, synced, or stored locally. It's the same
+I/O a remote warehouse does internally; only the CPU location (and the bill)
+moved.
+
 **Can my team share a warehouse?**
 Team mode: point `reble.yml` at S3 (+ `catalog_properties` for
 MinIO/R2 endpoints; on AWS the standard credential chain just works). The full
