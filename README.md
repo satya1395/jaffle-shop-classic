@@ -80,8 +80,13 @@ sub-second; the incremental design (per-branch watermarks, upsert by key) is
 validated in [reble's spikes](https://github.com/satya1395/reble/tree/main/spikes/05-incremental).
 
 **Can my team share a warehouse?**
-Team mode: point `reble.yml` at S3 + a shared Postgres/REST catalog — same CLI,
-config only. (Local SQLite mode, used here, is single-user.)
+Team mode: point `reble.yml` at S3 (+ `catalog_properties` for
+MinIO/R2 endpoints; on AWS the standard credential chain just works). The full
+loop — branch, pins, diff, promote — is
+[validated over MinIO and real AWS S3](https://github.com/satya1395/reble/blob/main/spikes/06-s3-team-mode/RESULTS.md);
+per-op latency on real S3 lands around 0.3–1s. Honest remainder: a *shared*
+catalog (Postgres/REST, for multiple writers) is a URI swap but its concurrent
+behavior is untested. Local SQLite mode, used in this repo, is single-user.
 
 ## The workflow
 
